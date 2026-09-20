@@ -30,7 +30,17 @@ export const useGameDataStore = defineStore({
     player: usePlayerStore(),
     selectedObject: null, // Hex object of the selected object
     neighbors: null,
-    hexGrid: null // HexGrid object
+    hexGrid: null, // HexGrid object
+    enemies: [],
+    towerTypes: {
+      archer: { name: 'Archer', cost: 80, range: 2.8, damage: 8, fireRate: 850, color: '#96fbc7' },
+      cannon: { name: 'Cannon', cost: 140, range: 2.2, damage: 24, fireRate: 1500, color: '#ffb3cb' },
+      frost: { name: 'Frost', cost: 110, range: 2.5, damage: 4, fireRate: 1100, slow: 0.55, color: '#7fceff' }
+    },
+    selectedTowerType: 'archer',
+    waveTimer: null,
+    enemyId: 0,
+    lastTick: 0
   }),
   actions: {
     startGame () {
@@ -233,6 +243,51 @@ export const useGameDataStore = defineStore({
           }
         }
       }
+    },
+
+    selectTowerType (type) {
+      if (this.towerTypes[type]) this.selectedTowerType = type
+    },
+
+    placeTower (tile) {
+      if (!tile?.position || tile.position.x === 0 && tile.position.y === 0) return false
+      if (this.player.towers.some(tower => tower.x === tile.position.x && tower.y === tile.position.y)) return false
+      const type = this.towerTypes[this.selectedTowerType]
+      if (!this.player.spendGold(type.cost)) return false
+      this.player.towers.push({ id: Date.now(), type: this.selectedTowerType, x: tile.position.x, y: tile.position.y, level: 1, cooldown: 0, kills: 0 })
+      return true
+    },
+
+    startWave () {
+      if (this.player.waveActive) return
+      this.player.wave += 1
+      this.player.waveActive = true
+      const count = 5 + this.player.wave * 2
+      for (let index = 0; index < count; index++) {
+        this.enemies.push({ id: ++this.enemyId, hp: 35 + this.player.wave * 12, maxHp: 35 + this.player.wave * 12, x: -4 - index * 0.7, y: 0, progress: index * 0.7, speed: 0.35 + this.player.wave * 0.015, slow: 1 })
+      }
+    },
+
+    tickCombat (delta = 100) {
+      if (!this.player.waveActive) return
+      for (const enemy of this.enemies) {
+        enemy.slow = Math.min(1, enemy.slow + delta / 1800)
+        enemy.progress += enemy.speed * enemy.slow * delta / 1000
+        enemy.x = -4 + enemy.progress
+        if (enemy.progress > 9) { enemy.hp = 0; this.player.loseLife() }
+      }
+      for (const tower of this.player.towers) {
+        tower.cooldown = Math.max(0, tower.cooldown - delta)
+        if (tower.cooldown > 0) continue
+        const type = this.towerTypes[tower.type]
+        const target = this.enemies.find(enemy => enemy.hp > 0 && Math.hypot(enemy.x - tower.x, enemy.y - tower.y) <= type.range)
+        if (target) { target.hp -= type.damage; if (type.slow) target.slow = type.slow; tower.cooldown = type.fireRate }
+      }
+      const defeated = this.enemies.filter(enemy => enemy.hp <= 0 && enemy.progress <= 9)
+      if (defeated.length) { this.player.addGold(defeated.length * 12); this.player.addScore(defeated.length * 10); this.player.towers.forEach(tower => { if (this.enemies.some(enemy => enemy.id === tower.targetId)) tower.kills++ }) }
+      this.enemies = this.enemies.filter(enemy => enemy.hp > 0 && enemy.progress <= 9)
+      if (!this.enemies.length) this.player.waveActive = false
+      if (this.player.lives <= 0) this.gameState = 'endScreen'
     },
 
     updateCamera (scene) {

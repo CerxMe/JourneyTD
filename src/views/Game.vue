@@ -1,5 +1,6 @@
 <script setup>
 // This page contains all the logic for the game.
+import { onMounted, onUnmounted } from 'vue'
 import { useGameDataStore } from '../store/gameData'
 
 // imported components
@@ -8,8 +9,12 @@ import StartScreen from '~/components/GameScreens/StartScreen.vue'
 import EndScreen from '~/components/GameScreens/EndScreen.vue'
 import ScaleSettings from '~/components/ScaleSettings.vue'
 import MovementOptions from '../components/MovementOptions.vue'
+import TowerDefensePanel from '../components/TowerDefensePanel.vue'
 
 const gameData = useGameDataStore()
+let combatLoop = null
+onMounted(() => { combatLoop = window.setInterval(() => gameData.tickCombat(100), 100) })
+onUnmounted(() => { if (combatLoop) window.clearInterval(combatLoop) })
 const claimTile = () => {
   gameData.claimTile(gameData.getSelectedObject)
 }
@@ -31,6 +36,7 @@ const claimTile = () => {
         .body
           ScaleSettings
           MovementOptions
+          TowerDefensePanel
         .seed Seed: {{ gameData.seedHash }}
 
 </template>
