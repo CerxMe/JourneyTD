@@ -1,9 +1,3 @@
-<script setup>
-// HELLO
-// i have no idea what i'm doing
-// godspeed if you can read this shitcode
-</script>
-
 <template lang="pug">
 router-view
 </template>
