@@ -13,6 +13,9 @@
     RouterLink(to="/game")
       span.startGame
         | Start Game
+    RouterLink(to="/dev")
+      b
+        | QuickFox
 </template>
 
 <style lang="stylus" scoped>
@@ -38,7 +41,7 @@ a
     color: #fff
 .startGame
   font-weight: bold
-  margin-top: 1em
+  margin: 1em
   cursor: pointer
 
 .hex:before {

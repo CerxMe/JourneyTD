@@ -47,6 +47,9 @@ export default class Hex {
 
     return vertices
   }
+  //  this.guardrails = this.getHexCorners(this.dimensions.width, 2)
+
+
 
   // // Returns an array of the 6 sides of the hexagon in clockwise order starting from the top left corner
   // getSides () {
@@ -83,7 +86,7 @@ export default class Hex {
 
     const z = this.geometry.attributes.position.getZ(0)
     let min = z; let max = z
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < count; i++) { // WTF is this
       const z = this.geometry.attributes.position.getZ(i)
       if (z < min) {
         min = z

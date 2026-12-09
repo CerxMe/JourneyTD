@@ -84,7 +84,7 @@ export default class Scene {
         }
       }
 
-      // remove obselote objects from the scene
+      // remove obsolete objects from the scene
       for (const sceneObject of sceneObjects) {
         const exists = objectsToRender.find(object => object.uuid === sceneObject.uuid)
         if (!exists) {
@@ -132,17 +132,19 @@ export default class Scene {
       }
       range = Math.PI
     }
+
+
     /* A hack to make the camera move around the scene. */
     // get mouse position offset from center
-    const x = this.pointer.x <= -9000 ? 1 : this.pointer.x
-    const y = this.pointer.y <= -9000 ? 1 : this.pointer.y
+    // const x = this.pointer.x <= -9000 ? 1 : this.pointer.x
+    // const y = this.pointer.y <= -9000 ? 1 : this.pointer.y
 
-    const cameraData = this.gameData.scene.camera
-    this.camera.position.copy(cameraData.position)
-    const delta = this.clock.getElapsedTime()
-    this.camera.position.x = cameraData.position.x + Math.cos(delta) * range * x
-    this.camera.position.y = cameraData.position.y + Math.sin(delta) * range * y
-    this.camera.lookAt(cameraData.lookAt)
+    // const cameraData = this.gameData.scene.camera
+    // this.camera.position.copy(cameraData.position)
+    // const delta = this.clock.getElapsedTime()
+    // this.camera.position.x = cameraData.position.x + Math.cos(delta) * range * x
+    // this.camera.position.y = cameraData.position.y + Math.sin(delta) * range * y
+    // this.camera.lookAt(cameraData.lookAt)
 
     // if ((this.lastSelectedObject && this.gameData.selectedObject !== this.lastSelectedObject) || !this.gameData.selectedObject) {
     // // remove highlight

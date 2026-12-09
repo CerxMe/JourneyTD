@@ -96,32 +96,24 @@ onUnmounted(() => {
 <template lang="pug">
 aside
   main
-    //input(type="range", min="0", max="5000", value="1000" step="100", @change="generator.updateInterval($event.target.value)")
+    input(type="range", min="0", max="5000", value="1000" step="100", @change="generator.updateInterval($event.target.value)")
     p(v-if="gameData.$state.seedHash")
-      span.bold(v-if='generator.generator')
+      span.bold(v-if="generator.generator")
         | Random Entropy
-      span.italic(v-if='!generator.generator')
+      span.italic(v-if="!generator.generator")
         | Custom Seed
-
-    input(type="text" v-model="seedInput" @input="gameData.setEntropy(seedInput)"
-      @focus="inputFocused" @blur="inputBlurred"
-      @submit="submitSeed"
-      placeholder="Enter a seed value"
-      ref="inputElement"
-      spellcheck="false"
-  )
+    input(type="text" v-model="seedInput" @input="gameData.setEntropy(seedInput)" @focus="inputFocused" @blur="inputBlurred" @submit="submitSeed" placeholder="Enter a seed value" ref="inputElement" spellcheck="false")
   footer(@click="inputElement.focus()")
     // draw a shaded pixel for each bit of entropy
     .entropy
     .hash {{ gameData.$state.seedHash }}
-
-     // display the seed hash in the footer
-    //.entropySettings(v-if="displayEntropySettings")
-    //  | Click to generate new entropy
-    //  button(
-    //    @click="shuffleEntropy"
-    //  )
-    //    | Shuffle
+      // display the seed hash in the footer
+    // .entropySettings(v-if="displayEntropySettings")
+    // | Click to generate new entropy
+    // button(
+    // @click="shuffleEntropy"
+    // )
+    // | Shuffle
 </template>
 
 <style lang="stylus" scoped>

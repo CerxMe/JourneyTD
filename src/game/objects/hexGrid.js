@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import { Vector3 } from 'three'
 import Hex from './hex'
 // Represents a hexagonal grid that can is used to place objects on.
 export default class HexGrid {
@@ -11,7 +11,7 @@ export default class HexGrid {
   createMap (initialRadius) {
     const pts = []
     // center hex
-    const center = new THREE.Vector3(0, 0, 0)
+    const center = new Vector3(0, 0, 0)
     pts.push(center)
 
     // outer hexes
@@ -37,9 +37,9 @@ export default class HexGrid {
     // outside rings
     const unit = Math.sqrt(3)
     const angle = Math.PI / 3
-    const axis = new THREE.Vector3(0, 0, 1)
-    const axisVector = new THREE.Vector3(0, -unit, 0)
-    const sideVector = new THREE.Vector3(0, unit, 0).applyAxisAngle(axis, -angle)
+    const axis = new Vector3(0, 0, 1)
+    const axisVector = new Vector3(0, -unit, 0)
+    const sideVector = new Vector3(0, unit, 0).applyAxisAngle(axis, -angle)
     // direction (0-6)
     // const seg = 0
     for (let seg = 0; seg < 6; seg++) {
@@ -47,7 +47,7 @@ export default class HexGrid {
       const ax = radius
       // distance from side
       for (let sd = 0; sd < ax; sd++) { // points on the side
-        const pos = new THREE.Vector3().copy(axisVector)
+        let pos = new Vector3().copy(axisVector)
           .multiplyScalar(ax)
           .addScaledVector(sideVector, sd)
           .applyAxisAngle(axis, angle * seg)

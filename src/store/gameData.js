@@ -37,12 +37,13 @@ export const useGameDataStore = defineStore({
       // Unlocks user input
       this.gameState = 'game'
       this.player.startGame()
+      this.gameObjects.push()
       console.log('game started with seed:', this.seedHash)
     },
 
     // Prepares starting tiles
-    generateTiles () {
-      const initialViewDistance = 1 // initial view distance
+    generateTiles (num=1) {
+      const initialViewDistance = num // initial view distance
       const gridCenter = new THREE.Vector3(0, 0, 0)
       this.hexGrid = new HexGrid(gridCenter)
       this.hexGrid.createMap(initialViewDistance)
@@ -235,6 +236,7 @@ export const useGameDataStore = defineStore({
       }
     },
 
+    // @scene THREE.Scene
     updateCamera (scene) {
       this.scene = scene
     }

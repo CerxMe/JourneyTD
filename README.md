@@ -1,25 +1,27 @@
 # JourneyTD
-strategy "tower defense" game played on a hexagonal grid
+"tower defense" (strategy) adventure game
 
--------------------------------------
+Active goals: 
+- neatly organize, allowing  expansion
+- run on any potato with a capable web-browser
 
-live: [Netlify](https://fancy-paletas-0bf3b0.netlify.app)
+---
 
-docs: [Notion](https://incredible-cabbage-74c.notion.site/Tower-Defence-game-f7c8763a4c6440a8b93158c86e8b0663)
-| [Figma](https://www.figma.com/file/lIoQwkBZJ1cT5rzONsBlIm/I-don't-know-what-I'm-doing?node-id=0%3A1)
--------------------------------------
-## Vue 3 + Vite
-[Vite](https://vitejs.dev/guide/), 
-uses  [Vue 3](https://v3.vuejs.org) with [<script setup>](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup), 
-[Vue Router 4](https://next.router.vuejs.org/guide/),
-[Pinia](https://pinia.vuejs.org/introduction.html) for state management,
-templates in [Pug](https://pugjs.org), styles in [Stylus](https://stylus-lang.com), 
-[three.js](https://threejs.org/docs/) for 3D graphics.
+#### [Play Now](https://fancy-paletas-0bf3b0.netlify.app)
 
-Should run on any potato with a modern browser.
+---
 
--------------------------------------
-*development*
+## Development
+[Vite](https://vitejs.dev/guide/) + [Vue 3](https://v3.vuejs.org) bundles the
+HTML templates in [Pug](https://pugjs.org) and CSS styles in [Stylus](https://stylus-lang.com).
+
+Uses [three.js](https://threejs.org/docs/) for advanced graphics. 
+
+Additional resources:
+[Vue Router 4](https://next.router.vuejs.org/guide/)
+[Pinia](https://pinia.vuejs.org/introduction.html)
+
+Install and run locally:
 ```
 npm i
 npm run dev

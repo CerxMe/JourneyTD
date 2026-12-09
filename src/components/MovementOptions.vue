@@ -4,7 +4,6 @@
   .option(v-if="gameData.selectedObject")
     // hex coordinates
     header
-      | selection: {{gameData.selectedObject}}
       .hex(:style="{'background-color': gameData.getSelectedObject.color}")
       span.hexCoords
         | q: {{ gameData.getSelectedObject.position.x }}
@@ -18,13 +17,20 @@
         span.hexCoords
         | q: {{ neighbor.position.x }}
         | r: {{ neighbor.position.y }}
+  .options(v-else)
+    | Select a hex to see movement options
+  section(v-for="unlock of gameData.getMovementOptions" :key="unlock")
+    .hex(:style="{'background-color': unlock?.color}")
+    span.hexCoords
+    | q: {{ unlock.position.x }}
+    | r: {{ unlock.position.y }}
 </template>
 
 <script setup>
 import { useGameDataStore } from '../store/gameData'
 
 const gameData = useGameDataStore()
-// const hex = gameData.getMovementOptions()
+// const hex = gameData.getMovementOptions
 // console.log(hex)
 </script>
 

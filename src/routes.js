@@ -8,6 +8,11 @@ export const routes = [
     meta: { title: 'JourneyTD' },
     component: () => import('./views/Game.vue')
   },
+  {
+    path: '/dev',
+    meta: { title: 'QKG' },
+    component: () => import('./views/FoxAD.vue')
+  },
   { // 404
     path: '/:path(.*)',
     component: () => import('./views/NotFound.vue')

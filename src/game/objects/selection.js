@@ -22,7 +22,7 @@ export default class Selection {
 
   adjacentHexes (hex) {
     const adjacentHexes = []
-    const directions = ['top left', 'top', 'top right', 'bottom left', 'bottom', 'bottom right']
+    const directionsLiteral = ['top left', 'top', 'top right', 'bottom left', 'bottom', 'bottom right']
 
     // make a new grid at the current hex
     const grid = new HexGrid(hex.position)
