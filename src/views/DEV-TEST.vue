@@ -1,5 +1,5 @@
 <script setup>
-import { useCounterStore  } from '~/store/DEV-TEST.ts'
+import { useCounterStore  } from '../store/DEV-TEST.ts'
 import Game from './Game.vue'
 import GameCanvas from '../components/GameCanvas.vue'
 const counter = useCounterStore()
@@ -7,10 +7,9 @@ const counter = useCounterStore()
 
 <template lang="pug">
 .gameContainer
-  .background
-    GameCanvas
-  //.foreground
-  //  | {{ counter.count }}
+  .foreground
+    | {{ counter.count }}
+    button(@click="counter.increment") Increment
 </template>
 
 <style lang="stylus" scoped>

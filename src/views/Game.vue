@@ -3,10 +3,10 @@
 import { useGameDataStore } from '../store/gameData'
 
 // imported components
-import GameCanvas from '~/components/GameCanvas.vue'
-import StartScreen from '~/components/GameScreens/StartScreen.vue'
-import EndScreen from '~/components/GameScreens/EndScreen.vue'
-import ScaleSettings from '~/components/ScaleSettings.vue'
+import GameCanvas from '../components/GameCanvas.vue'
+import StartScreen from '../components/GameScreens/StartScreen.vue'
+import EndScreen from '../components/GameScreens/EndScreen.vue'
+import ScaleSettings from '../components/ScaleSettings.vue'
 import MovementOptions from '../components/MovementOptions.vue'
 
 const gameData = useGameDataStore()

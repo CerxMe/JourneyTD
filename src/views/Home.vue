@@ -15,7 +15,7 @@
         | Start Game
     RouterLink(to="/dev")
       b
-        | QuickFox
+        | DEVTEST
 </template>
 
 <style lang="stylus" scoped>
