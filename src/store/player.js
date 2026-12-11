@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 
-export const usePlayerStore = defineStore({
-  id: 'player',
+export const usePlayerStore = defineStore( 'player', {
   state: () => ({
     currentTile: null,
     ownedTiles: []

@@ -11,7 +11,7 @@ export const routes = [
   {
     path: '/dev',
     meta: { title: 'QKG' },
-    component: () => import('./views/FoxAD.vue')
+    component: () => import('./views/DEV-TEST.vue')
   },
   { // 404
     path: '/:path(.*)',

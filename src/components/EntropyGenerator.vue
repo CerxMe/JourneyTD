@@ -4,6 +4,7 @@ import { useGameDataStore } from '../store/gameData'
 import { ref, onMounted, onUnmounted } from 'vue'
 
 const gameData = useGameDataStore()
+const emit = defineEmits(['submitSeed', 'inputFocused', 'inputBlurred'])
 
 const seedInput = ref(null)
 const inputElement = ref(null)
@@ -102,7 +103,7 @@ aside
         | Random Entropy
       span.italic(v-if="!generator.generator")
         | Custom Seed
-    input(type="text" v-model="seedInput" @input="gameData.setEntropy(seedInput)" @focus="inputFocused" @blur="inputBlurred" @submit="submitSeed" placeholder="Enter a seed value" ref="inputElement" spellcheck="false")
+    input(type="text" v-model="seedInput" @input="gameData.setEntropy(seedInput)" @focus="inputFocused" @blur="inputBlurred" @keydown.enter.prevent="submitSeed" placeholder="Enter a seed value" ref="inputElement" spellcheck="false")
   footer(@click="inputElement.focus()")
     // draw a shaded pixel for each bit of entropy
     .entropy

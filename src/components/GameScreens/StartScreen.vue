@@ -6,29 +6,19 @@ import { useGameDataStore } from '../../store/gameData'
 const gameData = useGameDataStore()
 const startButtonHovered = ref(false)
 
-function listener (event) {
-  window.removeEventListener('keydown', this.listener)
-  startGame(event)
+function startGame () {
+  gameData.startGame()
 }
 
-// TODO: Fix this mess
-function startGame (event) {
-  if ((startButtonHovered.value && event === 'click') || event === 'submit') {
-    gameData.startGame()
-  } else if (!startButtonHovered.value && event) {
-    gameData.startGame()
-    event.preventDefault()
-  }
+function onKeyDown (event) {
+  if (event.repeat) return
+  if (event.ctrlKey || event.altKey || event.metaKey) return
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+  startGame()
 }
 
-onMounted(() => {
-  // Listen for keypresses to start the game
-  window.addEventListener('keydown', listener)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', listener)
-})
+onMounted(() => window.addEventListener('keydown', onKeyDown))
+onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
 </script>
 <template lang="pug">
@@ -41,12 +31,12 @@ onUnmounted(() => {
 //  | Go!
 .start-screen(@mouseover="startButtonHovered = true" @mouseleave="startButtonHovered = false")
   // Drawns the welcome promt
-  header( @click="startGame('click')")
+  header(@click="startGame")
     button
       | {{ !!startButtonHovered ? 'Click to start the game' : 'Press any key to continue' }}
   // Shows seed selection
   footer
-    EntropyGenerator(@submitSeed="startGame('submit')" @inputFocused="startButtonHovered = true" @inputBlurred="startButtonHovered = false")
+    EntropyGenerator(@submitSeed="startGame" @inputFocused="startButtonHovered = true" @inputBlurred="startButtonHovered = false")
 </template>
 <style lang="stylus" scoped>
 @import '../../styles/variables.styl'

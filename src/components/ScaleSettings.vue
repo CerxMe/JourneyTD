@@ -17,15 +17,16 @@ function decreaseScale (amount) {
   gameData.updateCamera(scene)
 }
 
-onMounted(() => {
-  window.addEventListener('wheel', (e) => {
-    if (e.deltaY > 0) {
-      increaseScale(0.5)
-    } else {
-      decreaseScale(0.5)
-    }
-  })
-})
+function onWheel (event) {
+  if (event.deltaY > 0) {
+    increaseScale(0.5)
+  } else {
+    decreaseScale(0.5)
+  }
+}
+
+onMounted(() => window.addEventListener('wheel', onWheel, { passive: true }))
+ onUnmounted(() => window.removeEventListener('wheel', onWheel))
 </script>
 
 <template lang="pug">

@@ -103,8 +103,9 @@ export default class Scene {
   }
 
   onPointerMove (event) {
-    this.pointer.x = (event.clientX / window.innerWidth) * 2 - 1
-    this.pointer.y = -(event.clientY / window.innerHeight) * 2 + 1
+    const rect = this.canvas.getBoundingClientRect()
+    this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+    this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
   }
 
   onWindowResize () {
@@ -184,7 +185,10 @@ export default class Scene {
       this.subsription()
       this.subsription = null
     }
-    this.renderer.dispose()
+    if (this.renderer) {
+      this.renderer.dispose()
+      this.renderer = null
+    }
   }
 
   gameLoop () {
@@ -273,10 +277,6 @@ export default class Scene {
       canvas: this.canvas,
       antialias: true
     })
-    renderer.setAnimationLoop(() => {
-      renderer.render(this.scene, this.camera)
-    })
-
     this.updateRenderer(renderer) // set the size of the renderer
   }
 

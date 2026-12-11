@@ -1,18 +1,15 @@
 import { defineStore } from 'pinia'
 import HexGrid from '../game/objects/hexGrid'
-import { ref } from 'vue'
 import { SHA3 } from 'sha3'
 import { Chacha20 } from 'ts-chacha20'
 import * as THREE from 'three'
-import * as buffer from 'buffer'
-import Selection from '../game/objects/selection'
 import { Vector3 } from 'three'
 import { usePlayerStore } from './player'
 import Hex from '../game/objects/hex'
 const hash = new SHA3(512)
 
-export const useGameDataStore = defineStore({
-  id: 'gameData',
+export const useGameDataStore = defineStore('gameData',
+  {
   state: () => ({
     scene: {
       camera: {
@@ -26,7 +23,7 @@ export const useGameDataStore = defineStore({
     rng: null,
     tiles: null,
     gameState: 'startScreen',
-    gameObjects: null, // THREE.Object3D array of all objects in the scene
+    gameObjects: [], // THREE.Object3D array of all objects in the scene
     player: usePlayerStore(),
     selectedObject: null, // Hex object of the selected object
     neighbors: null,
@@ -34,11 +31,19 @@ export const useGameDataStore = defineStore({
   }),
   actions: {
     startGame () {
-      // Unlocks user input
-      this.gameState = 'game'
+      if (!this.seedHash) {
+        this.setEntropy('journey-' + Date.now())
+      }
+      if (!this.gameObjects.length) {
+        this.generateTiles(6)
+      }
       this.player.startGame()
-      this.gameObjects.push()
+      this.gameState = 'game'
       console.log('game started with seed:', this.seedHash)
+    },
+
+    setSeed (seed) {
+      this.setEntropy(seed)
     },
 
     // Prepares starting tiles
@@ -97,7 +102,10 @@ export const useGameDataStore = defineStore({
       // should be somewhat cryptographically secure PRNG, but I did not bother to verify this implementation
 
       // hashes the input with SHA3
-      hash.update(entropy.toString() || '')
+      const entropyValue = typeof entropy === 'string'
+        ? entropy
+        : Array.from(entropy instanceof Uint8Array ? entropy : new Uint8Array(entropy)).join(',')
+      hash.update(entropyValue || '')
       this.seedHash = hash.digest('hex')
 
       // seeds the rng with the hash
@@ -117,7 +125,7 @@ export const useGameDataStore = defineStore({
     getRng () {
       if (this.rng && this.seed) {
         const random = this.rng.encrypt(this.seed)
-        const number = buffer.Buffer.from(random).readUInt32LE(0)
+        const number = new DataView(Uint8Array.from(random).buffer).getUint32(0, true)
         // convert the number to a float between 0 and 1
         // note: 4294967295 is the max value of a 32-bit unsigned integer
         return number / 4294967295
@@ -200,8 +208,11 @@ export const useGameDataStore = defineStore({
         this.updateCamera(this.scene)
 
         // update the player
-        this.player.currentTile = tile.position
-        this.player.ownedTiles.push(tile)
+        this.player.currentTile = tile.position.clone()
+        if (!this.player.ownedTiles.some(owned => owned.mesh?.uuid === tile.mesh?.uuid)) {
+          this.player.ownedTiles.push(tile)
+        }
+        tile.claimed = true
 
         // update the tile
         tile.dimensions.height = 1
@@ -247,10 +258,11 @@ export const useGameDataStore = defineStore({
       return this.seedHash
     },
     getObjects () {
-      return this.gameObjects
+      return Array.isArray(this.gameObjects) ? this.gameObjects : []
     },
     getSelectedObject () {
-      const object = this.gameObjects.find(object => object.mesh.uuid === this.selectedObject)
+      if (!this.selectedObject) return null
+      const object = this.gameObjects.find(object => object.mesh?.uuid === this.selectedObject)
       if (object) {
         return object
       }
