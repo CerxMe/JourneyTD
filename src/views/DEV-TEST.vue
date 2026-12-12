@@ -1,7 +1,6 @@
 <script setup>
 import { useCounterStore  } from '../store/DEV-TEST.ts'
-import Game from './Game.vue'
-import GameCanvas from '../components/GameCanvas.vue'
+import TESTCanvas from '../components/TESTCanvas.vue'
 const counter = useCounterStore()
 </script>
 
@@ -10,6 +9,8 @@ const counter = useCounterStore()
   .foreground
     | {{ counter.count }}
     button(@click="counter.increment") Increment
+  .background
+    TESTCanvas
 </template>
 
 <style lang="stylus" scoped>

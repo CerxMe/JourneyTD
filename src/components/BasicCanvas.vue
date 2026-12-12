@@ -1,8 +1,8 @@
 <template lang="pug">
-canvas(
-  id="thaboard"
-  ref="thaboard"
-)
+  canvas(
+    id="thaboard"
+    ref="thaboard"
+  )
 </template>
 
 <script setup>
@@ -15,7 +15,7 @@ const thaboard = ref(null)
 let scene = null
 const gameData = useGameDataStore()
 const getGameData = () => gameData
-gameData.generateTiles(6)
+gameData.generateTiles(1)
 
 function resize (e) {
   scene.onWindowResize(e)
@@ -26,7 +26,6 @@ onMounted(() => {
   scene = new Scene(thaboard.value, getGameData)
   scene.camera.position.copy(new Vector3(0, 0, 40))
   gameData.scene.camera.position = new Vector3(0, 0, 40)
-
   window.addEventListener('resize', resize)
 })
 

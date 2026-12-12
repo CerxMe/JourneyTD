@@ -7,10 +7,10 @@ export default class Scene {
     this.canvas = canvas
     this.gameData = getGameData()
     this.raycaster = new THREE.Raycaster()
-    this.scale = 9
+    this.scale = 90
     this.pointer = { x: -9999, y: -9999 } // set to -9999 to prevent registering pointer before mousemove
     this.subsription = null
-    this.clock = new THREE.Clock()
+    this.clock = new THREE.Timer()
     this.setup()
   }
 
@@ -21,7 +21,6 @@ export default class Scene {
     this.createScene()
     this.createCamera()
     this.createAnimationMixer()
-    this.updateCamera() // iherits the initial settings from the game data
     this.updateCamera() // iherits the initial settings from the game data
     this.createRenderer()
     this.subscribeToData()
