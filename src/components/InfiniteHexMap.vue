@@ -21,8 +21,8 @@ let animationFrame, resizeObserver
 // --- Ovládání kamery ---
 const view = { x: 0, z: 0, dist: 46 }   // Aktuální poloha
 const target = { x: 0, z: 0, dist: 46 } // Cílová poloha (kamera se k ní plynule posouvá)
-let dragging = false
-let lastPointer = { x: 0, y: 0 }
+// let dragging = false
+// let lastPointer = { x: 0, y: 0 }
 
 // --- Správa načtených bloků mapy ---
 // Map obsahuje již vytvořené bloky; queue čeká na vytvoření dalších.
@@ -43,30 +43,6 @@ function axialToWorld (q, r) {
 function worldToAxial (x, z) {
   const q = x / COL_STEP
   return { q, r: z / ROW_STEP - q / 2 }
-}
-
-// Deterministický pseudonáhodný výpočet: stejné souřadnice vždy vrátí stejnou hodnotu.
-function hash (x, y) {
-  let n = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263)
-  n = Math.imul(n ^ (n >>> 13), 1274126177)
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295
-}
-
-// Vytvoří plynulejší šum z několika okolních hodnot.
-function smoothNoise (q, r) {
-  const a = hash(q, r)
-  const b = hash(q + 1, r)
-  const c = hash(q, r + 1)
-  const d = hash(q + 1, r + 1)
-
-  const wx = hash(q * 3, r * 7)
-  const wy = hash(q * 5, r * 11)
-  const sx = wx * wx * (3 - 2 * wx)
-  const sy = wy * wy * (3 - 2 * wy)
-
-  const top = THREE.MathUtils.lerp(a, b, sx)
-  const bottom = THREE.MathUtils.lerp(c, d, sx)
-  return THREE.MathUtils.lerp(top, bottom, sy)
 }
 
 // Vypočítá hranice jednoho bloku, aby šlo poznat, zda je v záběru kamery.
@@ -119,7 +95,6 @@ function createChunk (cq, cr) {
       matrix.compose(position, quaternion, scale)
 
       mesh.setMatrixAt(index, matrix)
-      mesh.setColorAt(index, new THREE.Color('#7aa98c'))
       index++
     }
   }
@@ -233,11 +208,7 @@ function updateChunks () {
 
 // Nastaví polohu kamery podle aktuálního pohledu.
 function applyCamera () {
-  const pitch = 0.98
-  const height = view.dist * Math.sin(pitch)
-  const back = view.dist * Math.cos(pitch)
-
-  camera.position.set(view.x, height, view.z + back)
+  camera.position.set(view.x, view.dist, view.z)
   camera.lookAt(view.x, 0, view.z)
   camera.updateMatrixWorld()
 }
@@ -258,35 +229,10 @@ function resize () {
 // Hlavní animační smyčka: pohyb kamery, načítání bloků a vykreslení.
 function tick () {
   animationFrame = requestAnimationFrame(tick)
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  const ease = reducedMotion ? 1 : 0.12
-
-  view.x += (target.x - view.x) * ease
-  view.z += (target.z - view.z) * ease
-  view.dist += (target.dist - view.dist) * ease
 
   applyCamera()
   updateChunks()
   renderer.render(scene, camera)
-}
-
-// Posune mapu podle pohybu myši.
-function pan (dx, dy) {
-  const worldPerPixel =
-      (2 * view.dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) /
-      canvas.value.clientHeight
-
-  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
-  right.y = 0
-  right.normalize()
-
-  const forward = new THREE.Vector3()
-  camera.getWorldDirection(forward)
-  forward.y = 0
-  forward.normalize()
-
-  target.x += (-right.x * dx - forward.x * dy) * worldPerPixel
-  target.z += (-right.z * dx - forward.z * dy) * worldPerPixel
 }
 
 // --- Inicializace komponenty ---
@@ -296,12 +242,20 @@ onMounted(() => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 
   scene = new THREE.Scene()
-  scene.background = new THREE.Color('#74569b')
-  scene.fog = new THREE.Fog('#74569b', 55, 150)
+  scene.background = new THREE.Color(0x000000)
 
-  const width = canvas.value.clientWidth
-  const height = canvas.value.clientHeight
-  camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 1200)
+  const scale = 10
+  const browserWidth = window.innerWidth
+  const browserHeight = window.innerHeight
+  const aspect = browserWidth / browserHeight
+  camera = new THREE.OrthographicCamera(
+      -scale * aspect,
+      scale * aspect,
+      scale,
+      -scale,
+      1,
+      1000
+  )
 
   // Světla: měkké okolní světlo a směrové „slunce“.
   scene.add(new THREE.HemisphereLight('#d8bfd8', '#F15a66', 1.7))
@@ -314,7 +268,7 @@ onMounted(() => {
   geometry.rotateY(Math.PI / 6)
   geometry.translate(0, 0.5, 0)
 
-  material = new THREE.MeshStandardMaterial({ color: '#7aa98c', flatShading: true })
+  material = new THREE.MeshStandardMaterial({ color: '#74569b', flatShading: true })
 
   // Raycaster pomáhá promítnout rohy obrazovky na rovinu země.
   raycaster = new THREE.Raycaster()
@@ -331,50 +285,11 @@ onMounted(() => {
 
   // Připojíme ovládací události.
   canvas.value.addEventListener('contextmenu', preventContextMenu)
-  canvas.value.addEventListener('pointerdown', pointerDown)
-  canvas.value.addEventListener('pointermove', pointerMove)
-  canvas.value.addEventListener('pointerup', pointerUp)
-  canvas.value.addEventListener('pointercancel', pointerUp)
-  canvas.value.addEventListener('wheel', wheel, { passive: false })
 })
 
 // Zabrání otevření menu po kliknutí pravým tlačítkem.
 function preventContextMenu (event) {
   event.preventDefault()
-}
-
-// Pravé tlačítko myši zahájí posouvání mapy.
-function pointerDown (event) {
-  if (event.button !== 2) return
-
-  dragging = true
-  lastPointer = { x: event.clientX, y: event.clientY }
-  canvas.value.setPointerCapture(event.pointerId)
-  event.preventDefault()
-}
-
-// Během tažení mapu posouváme o rozdíl pozice myši.
-function pointerMove (event) {
-  if (!dragging) return
-
-  pan(event.clientX - lastPointer.x, event.clientY - lastPointer.y)
-  lastPointer = { x: event.clientX, y: event.clientY }
-}
-
-// Ukončí tažení (např. po uvolnění tlačítka myši).
-function pointerUp (event) {
-  dragging = false
-
-  if (event.pointerId !== undefined && canvas.value.hasPointerCapture(event.pointerId)) {
-    canvas.value.releasePointerCapture(event.pointerId)
-  }
-}
-
-// Kolečko myši přibližuje a oddaluje mapu.
-function wheel (event) {
-  event.preventDefault()
-  const zoomFactor = event.deltaY > 0 ? 1.12 : 1 / 1.12
-  target.dist = THREE.MathUtils.clamp(target.dist * zoomFactor, 16, 120)
 }
 
 // --- Úklid při odstranění komponenty ---
@@ -384,11 +299,6 @@ onUnmounted(() => {
   resizeObserver?.disconnect()
 
   canvas.value?.removeEventListener('contextmenu', preventContextMenu)
-  canvas.value?.removeEventListener('pointerdown', pointerDown)
-  canvas.value?.removeEventListener('pointermove', pointerMove)
-  canvas.value?.removeEventListener('pointerup', pointerUp)
-  canvas.value?.removeEventListener('pointercancel', pointerUp)
-  canvas.value?.removeEventListener('wheel', wheel)
 
   for (const mesh of chunks.values()) {
     scene.remove(mesh)
