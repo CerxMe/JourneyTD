@@ -3,6 +3,7 @@
 // Three.js vykresluje 3D hexagonální mapu.
 import { ref, onMounted, onUnmounted } from 'vue'
 import * as THREE from 'three'
+import HexGrid from '../game/objects/hexGrid.js'
 
 const canvas = ref(null)
 
@@ -17,12 +18,14 @@ const ROW_STEP = HEX_RADIUS * Math.sqrt(3)
 let renderer, scene, camera
 let geometry, material, raycaster, ground
 let animationFrame, resizeObserver
+let selectionOutline
+let objectHexes = []
 
 // --- Ovládání kamery ---
 const view = { x: 0, z: 0, dist: 46 }   // Aktuální poloha
 const target = { x: 0, z: 0, dist: 46 } // Cílová poloha (kamera se k ní plynule posouvá)
-// let dragging = false
-// let lastPointer = { x: 0, y: 0 }
+let panningPointerId = null
+const lastPanPosition = new THREE.Vector3()
 
 // --- Správa načtených bloků mapy ---
 // Map obsahuje již vytvořené bloky; queue čeká na vytvoření dalších.
@@ -213,6 +216,72 @@ function applyCamera () {
   camera.updateMatrixWorld()
 }
 
+function setRayFromPointer (event) {
+  const rect = canvas.value.getBoundingClientRect()
+  const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1
+  )
+  raycaster.setFromCamera(pointer, camera)
+}
+
+function pointerToGround (event) {
+  setRayFromPointer(event)
+  const position = new THREE.Vector3()
+  return raycaster.ray.intersectPlane(ground, position) ? position : null
+}
+
+function startPan (event) {
+  if (event.button !== 2) return
+
+  const position = pointerToGround(event)
+  if (!position) return
+
+  event.preventDefault()
+  panningPointerId = event.pointerId
+  lastPanPosition.copy(position)
+  canvas.value.setPointerCapture(event.pointerId)
+}
+
+function pan (event) {
+  if (event.pointerId !== panningPointerId) return
+  if ((event.buttons & 2) === 0) {
+    endPan(event)
+    return
+  }
+
+  const position = pointerToGround(event)
+  if (!position) return
+
+  view.x += lastPanPosition.x - position.x
+  view.z += lastPanPosition.z - position.z
+  applyCamera()
+}
+
+function endPan (event) {
+  if (event.pointerId !== panningPointerId) return
+
+  const pointerId = panningPointerId
+  panningPointerId = null
+  if (canvas.value?.hasPointerCapture(pointerId)) {
+    canvas.value.releasePointerCapture(pointerId)
+  }
+}
+
+function selectHex (event) {
+  if (event.button !== 0) return
+
+  setRayFromPointer(event)
+  const hit = raycaster.intersectObjects([...chunks.values()])[0]
+  if (!hit) return
+
+  const matrix = new THREE.Matrix4()
+  hit.object.getMatrixAt(hit.instanceId, matrix)
+  selectionOutline.position.setFromMatrixPosition(matrix)
+  selectionOutline.position.y = 1.4
+  selectionOutline.visible = true
+}
+
 // Přizpůsobí vykreslování velikosti canvasu.
 function resize () {
   if (!renderer || !canvas.value) return
@@ -263,12 +332,43 @@ onMounted(() => {
   sun.position.set(-30, 55, 20)
   scene.add(sun)
 
+  const hexGrid = new HexGrid(new THREE.Vector3(0, 0, 0))
+  hexGrid.createMap(1)
+
+  const colors = ['#6d81ff', '#be9bff', '#00bcaa', '#ff5470', '#ffd9ae', '#7fceff', '#9968e2']
+  const objectGroup = new THREE.Group()
+  objectGroup.rotation.x = -Math.PI / 2
+  objectGroup.position.y = 1.00
+
+  hexGrid.populatedHexes.forEach((hex, index) => {
+    hex.mesh.geometry.dispose()
+    hex.mesh.material.dispose()
+    hex.dimensions = { width: 1, height: 0.35 }
+    hex.slopeRatio = 1
+    hex.setColor(new THREE.Color(colors[index % colors.length]))
+    hex.updateHexObject()
+    objectGroup.add(hex.mesh)
+    objectHexes.push(hex)
+  })
+  scene.add(objectGroup)
+
   // Základní tvar hexu. Šest stran znamená válec se šesti segmenty.
   geometry = new THREE.CylinderGeometry(HEX_RADIUS * 0.94, HEX_RADIUS * 0.94, 1, 6)
   geometry.rotateY(Math.PI / 6)
   geometry.translate(0, 0.5, 0)
 
   material = new THREE.MeshStandardMaterial({ color: '#74569b', flatShading: true })
+
+  const outlinePoints = Array.from({ length: 6 }, (_, index) => {
+    const angle = index * Math.PI / 3
+    return new THREE.Vector3(Math.cos(angle) * HEX_RADIUS * 0.94, 0, Math.sin(angle) * HEX_RADIUS * 0.94)
+  })
+  selectionOutline = new THREE.LineLoop(
+      new THREE.BufferGeometry().setFromPoints(outlinePoints),
+      new THREE.LineBasicMaterial({ color: '#ffff00' })
+  )
+  selectionOutline.visible = false
+  scene.add(selectionOutline)
 
   // Raycaster pomáhá promítnout rohy obrazovky na rovinu země.
   raycaster = new THREE.Raycaster()
@@ -285,6 +385,12 @@ onMounted(() => {
 
   // Připojíme ovládací události.
   canvas.value.addEventListener('contextmenu', preventContextMenu)
+  canvas.value.addEventListener('pointerdown', startPan)
+  canvas.value.addEventListener('pointermove', pan)
+  canvas.value.addEventListener('pointerup', endPan)
+  canvas.value.addEventListener('pointercancel', endPan)
+  canvas.value.addEventListener('lostpointercapture', endPan)
+  canvas.value.addEventListener('click', selectHex)
 })
 
 // Zabrání otevření menu po kliknutí pravým tlačítkem.
@@ -299,14 +405,29 @@ onUnmounted(() => {
   resizeObserver?.disconnect()
 
   canvas.value?.removeEventListener('contextmenu', preventContextMenu)
+  canvas.value?.removeEventListener('pointerdown', startPan)
+  canvas.value?.removeEventListener('pointermove', pan)
+  canvas.value?.removeEventListener('pointerup', endPan)
+  canvas.value?.removeEventListener('pointercancel', endPan)
+  canvas.value?.removeEventListener('lostpointercapture', endPan)
+  canvas.value?.removeEventListener('click', selectHex)
+  if (panningPointerId !== null) endPan({ pointerId: panningPointerId })
 
   for (const mesh of chunks.values()) {
     scene.remove(mesh)
     mesh.dispose()
   }
 
+  for (const hex of objectHexes) {
+    hex.mesh.geometry.dispose()
+    hex.mesh.material.dispose()
+  }
+  objectHexes = []
+
   geometry?.dispose()
   material?.dispose()
+  selectionOutline?.geometry.dispose()
+  selectionOutline?.material.dispose()
   renderer?.dispose()
 })
 </script>
