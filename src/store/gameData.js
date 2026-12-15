@@ -3,7 +3,6 @@ import HexGrid from '../game/objects/hexGrid'
 import { SHA3 } from 'sha3'
 import { Chacha20 } from 'ts-chacha20'
 import * as THREE from 'three'
-import { Vector3 } from 'three'
 import { usePlayerStore } from './player'
 import Hex from '../game/objects/hex'
 const hash = new SHA3(512)
@@ -37,7 +36,21 @@ export const useGameDataStore = defineStore('gameData',
       if (!this.gameObjects.length) {
         this.generateTiles(6)
       }
-      this.player.startGame()
+
+      this.setSelectedObject(null)
+      this.neighbors = null
+      for (const tile of this.gameObjects) {
+        tile.claimed = false
+        tile.dimensions.height = 0.35
+        tile.color = tile.baseColor ?? tile.color
+        tile.updateHexObject()
+      }
+
+      const startTile = this.getTileAtPosition(this.hexGrid.center)
+      this.player.startGame(startTile.position)
+      this.ensureNeighborTiles(startTile.position)
+      this.markTileOccupied(startTile)
+      this.centerCameraOn(startTile.position)
       this.gameState = 'game'
       console.log('game started with seed:', this.seedHash)
     },
@@ -89,6 +102,7 @@ export const useGameDataStore = defineStore('gameData',
       const color = colors[Math.floor(rng * colors.length)]
       // console.log('color', color)
       if (color) {
+        hex.baseColor = color
         hex.color = color
       }
 
@@ -162,13 +176,10 @@ export const useGameDataStore = defineStore('gameData',
         // const closestObjects = objectsByDistance.slice(1, 7)
 
         // limit selection to the ring of neighbors
-        const range = this.hexGrid.ring({ x: gridPosition.x, y: gridPosition.y, z: gridPosition.z }, 1)
+        const range = this.hexGrid.ring(gridPosition, 1)
         // get the objects in range
         this.neighbors = this.gameObjects.filter(neighbor => {
-          const pos = neighbor.position
-          return !!range.some(hex => {
-            return hex.x === pos.x && hex.y === pos.y // && hex.z === pos.z
-          })
+          return range.some(position => this.positionKey(position) === this.positionKey(neighbor.position))
         })
         //
         // for (const neighbor of this.neighbors) {
@@ -183,73 +194,79 @@ export const useGameDataStore = defineStore('gameData',
       }
     },
 
-    claimTile (tile) {
-      // check if the player can claim the tile
-      // player may only claim tiles surrounding their position
+    positionKey (position) {
+      const { q, r } = this.hexGrid.toAxial(position)
+      return `${q},${r}`
+    },
 
-      if (!tile?.position) { return }
+    getTileAtPosition (position) {
+      const key = this.positionKey(position)
+      return this.gameObjects.find(tile => this.positionKey(tile.position) === key)
+    },
 
-      // get the selection around the player
-      const range = this.hexGrid.ring(this.player.currentTile, 1)
-      const neighbors = this.gameObjects.filter(neighbor => {
-        const pos = neighbor.position
-        return !!range.some(hex => {
-          return hex.x === pos.x && hex.y === pos.y // && hex.z === pos.z
-        })
-      }).filter(neighbor => neighbor.mesh)
-
-      // check if the tile is in the selection
-      const selectable = neighbors.find(neighbor => neighbor.position.x === tile.position.x && neighbor.position.y === tile.position.y)
-      if (selectable) { // claim
-        // move camera to the tile
-        console.log(`Claiming tile ${tile.position.x}, ${tile.position.y}`)
-        this.scene.camera.position = new THREE.Vector3(tile.position.x, tile.position.y, 16)
-        this.scene.camera.lookAt = new THREE.Vector3(tile.position.x, tile.position.y, 0)
-        this.updateCamera(this.scene)
-
-        // update the player
-        this.player.currentTile = tile.position.clone()
-        if (!this.player.ownedTiles.some(owned => owned.mesh?.uuid === tile.mesh?.uuid)) {
-          this.player.ownedTiles.push(tile)
-        }
-        tile.claimed = true
-
-        // update the tile
-        tile.dimensions.height = 1
-        tile.color = '#ff0000'
-        tile.updateHexObject()
-
-        // if the tile has less than 6 neighbors, generate more
-
-        const newrange = this.hexGrid.ring(tile.position, 1)
-
-        // find game objects in range
-        const newneighbors = this.gameObjects.filter(neighbor => {
-          const pos = neighbor.position
-          return !!newrange.some(hex => {
-            return hex.x === pos.x && hex.y === pos.y // && hex.z === pos.z
-          })
-        }).filter(neighbor => neighbor.mesh)
-
-        console.log(tile.position, newneighbors.length)
-        if (newneighbors.length < newrange.length) {
-          console.log(`generating ${newrange.length - newneighbors.length} new tiles`)
-          // get the positions for the new tiles
-          // by checking the neighbors of the current tile for missing tiles
-          const missingTiles = newrange.filter(r => {
-            return !newneighbors.some(n => n.position.x === r.x && n.position.y === r.y)
-          })
-          for (const point of missingTiles) {
-            console.log('generating tile at', point)
-            this.gameObjects.push(this.generateHex(new Hex(point)))
-          }
+    ensureNeighborTiles (position) {
+      for (const neighborPosition of this.hexGrid.ring(position, 1)) {
+        if (!this.getTileAtPosition(neighborPosition)) {
+          this.gameObjects.push(this.generateHex(new Hex(neighborPosition)))
         }
       }
     },
 
+    markTileOccupied (tile) {
+      tile.claimed = true
+      tile.dimensions.height = 1
+      tile.updateHexObject()
+
+      if (!this.player.ownedTiles.some(owned => owned.mesh?.uuid === tile.mesh?.uuid)) {
+        this.player.ownedTiles.push(tile)
+      }
+    },
+
+    edgeKey (from, to) {
+      return [this.positionKey(from), this.positionKey(to)].sort().join('|')
+    },
+
+    centerCameraOn (position) {
+      this.scene.camera.position = new THREE.Vector3(position.x, position.y, 16)
+      this.scene.camera.lookAt = new THREE.Vector3(position.x, position.y, 0)
+      this.updateCamera()
+    },
+
+    moveTo (tile) {
+      if (this.gameState !== 'game' || !this.player.currentTile || !tile?.position) {
+        return false
+      }
+
+      const currentTile = this.getTileAtPosition(this.player.currentTile)
+      const destination = this.getTileAtPosition(tile.position)
+      if (!currentTile || !destination) {
+        return false
+      }
+
+      const neighbors = this.hexGrid.ring(currentTile.position, 1)
+      if (!neighbors.some(position => this.positionKey(position) === this.positionKey(destination.position))) {
+        return false
+      }
+
+      const edge = this.edgeKey(currentTile.position, destination.position)
+      if (this.player.usedEdges.includes(edge)) {
+        return false
+      }
+
+      this.player.moveTo(destination.position, edge, destination)
+      this.markTileOccupied(destination)
+      this.ensureNeighborTiles(destination.position)
+      this.setSelectedObject(null)
+      this.centerCameraOn(destination.position)
+      return true
+    },
+
     // @scene THREE.Scene
     updateCamera (scene) {
-      this.scene = scene
+      if (scene?.camera) {
+        this.scene = scene
+      }
+      return this.scene
     }
   },
   getters: {
@@ -268,20 +285,17 @@ export const useGameDataStore = defineStore('gameData',
       }
     },
     getMovementOptions () {
-    // find the object's coordinates
-      if (this.selectedObject) {
-        const object = this.gameObjects.find(object => object.mesh.uuid === this.selectedObject)
-        const objectCoordinates = object.position
-        const movementOptions = []
-        const grid = new HexGrid(new THREE.Vector3(0, 0, 0))
-        const hexMap = grid.populatedHexes
-        for (const hex of hexMap) {
-          if (hex.coordinates.distanceTo(objectCoordinates) <= 1) {
-            movementOptions.push(hex)
-          }
-        }
-        return movementOptions
+      if (!this.player.currentTile || this.gameState !== 'game') {
+        return []
       }
+
+      return this.hexGrid.ring(this.player.currentTile, 1)
+        .map(position => this.getTileAtPosition(position))
+        .filter(Boolean)
+        .map(tile => ({
+          tile,
+          available: !this.player.usedEdges.includes(this.edgeKey(this.player.currentTile, tile.position))
+        }))
     }
   }
 })

@@ -1,37 +1,32 @@
 // displays the movement options for the current player
 <template lang="pug">
 .options
-  .option(v-if="gameData.selectedObject")
-    // hex coordinates
-    header
-      .hex(:style="{'background-color': gameData.getSelectedObject.color}")
-      span.hexCoords
-        | q: {{ gameData.getSelectedObject.position.x }}
-        | r: {{ gameData.getSelectedObject.position.y }}
-    // information about the move
-    //main
-    //  | {{ gameData.getMovementOptions }}
-    main neighbors:
-      section(v-for="neighbor of gameData.neighbors" :key="neighbor")
-        .hex(:style="{'background-color': neighbor?.color}")
-        span.hexCoords
-        | q: {{ neighbor.position.x }}
-        | r: {{ neighbor.position.y }}
-  .options(v-else)
-    | Select a hex to see movement options
-  section(v-for="unlock of gameData.getMovementOptions" :key="unlock")
-    .hex(:style="{'background-color': unlock?.color}")
+  header.currentTile
+    .hex(:style="{'background-color': '#ff0000'}")
     span.hexCoords
-    | q: {{ unlock.position.x }}
-    | r: {{ unlock.position.y }}
+      | Stojíš na: q {{ coordinates(gameData.player.currentTile).q }}, r {{ coordinates(gameData.player.currentTile).r }}
+  main
+    button.option(
+      v-for="option of gameData.getMovementOptions"
+      :key="option.tile.mesh.uuid"
+      :disabled="!option.available"
+      @click.stop="gameData.moveTo(option.tile)"
+    )
+      .hex(:style="{'background-color': option.tile.color}")
+      span.hexCoords
+        | q: {{ coordinates(option.tile.position).q }}
+        | r: {{ coordinates(option.tile.position).r }}
+      span.edgeState(v-if="!option.available")
+        | použito
+  p(v-if="!gameData.getMovementOptions.some(option => option.available)")
+    | Všechny strany z tohoto pole už byly použity.
 </template>
 
 <script setup>
 import { useGameDataStore } from '../store/gameData'
 
 const gameData = useGameDataStore()
-// const hex = gameData.getMovementOptions
-// console.log(hex)
+const coordinates = position => position ? gameData.hexGrid.toAxial(position) : { q: 0, r: 0 }
 </script>
 
 <style lang="stylus" scoped>
@@ -39,8 +34,25 @@ const gameData = useGameDataStore()
 @import '../styles/utils.styl'
 .options
   flex()
+  flex-direction column
+  color color1
+  .currentTile
+    flex()
+    width 266px
+    background color3
+    border-radius: 5px
+    padding: 5px
+    font-size .7em
+    margin: 5px
+    color: color1
+  main
+    flex()
+    flex-direction column
+    max-height 50vh
+    overflow-y auto
   .option
     flex()
+    justify-content start
     width 266px
     background color3
     border-radius: 5px
@@ -49,6 +61,15 @@ const gameData = useGameDataStore()
     margin: 5px
     cursor: pointer
     color: color1
+    &:disabled
+      cursor not-allowed
+      opacity .55
+  p
+    margin 5px
+    font-size .7em
+  .edgeState
+    margin-left auto
+    font-size .8em
 
 .hex
   display inline-flex

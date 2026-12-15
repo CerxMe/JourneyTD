@@ -1,27 +1,39 @@
 import { Vector3 } from 'three'
 import Hex from './hex'
 // Represents a hexagonal grid that can is used to place objects on.
+const SQRT_THREE = Math.sqrt(3)
+
 export default class HexGrid {
   constructor (center) {
-    this.center = center
+    this.center = center.clone ? center.clone() : new Vector3(center.x, center.y, center.z)
     this.populatedHexes = []
   }
 
-  // The cube coordinates are the simplest. They're the coordinates of the center of the hexagon.
+  toAxial (position) {
+    const x = position.x - this.center.x
+    const y = position.y - this.center.y
+    const q = Math.round(x / 1.5)
+    const r = Math.round(q / 2 - y / SQRT_THREE)
+    return { q, r }
+  }
+
+  toPosition (q, r) {
+    return new Vector3(
+      this.center.x + 1.5 * q,
+      this.center.y + SQRT_THREE * (q / 2 - r),
+      this.center.z
+    )
+  }
+
   createMap (initialRadius) {
-    const pts = []
-    // center hex
-    const center = new Vector3(0, 0, 0)
-    pts.push(center)
+    this.populatedHexes = []
+    const center = this.toPosition(0, 0)
+    this.addHex(center)
 
-    // outer hexes
-    for (let i = 0; i <= initialRadius; i++) {
-      pts.push(...this.ring(center, i))
-    }
-
-    // convert points to hexes
-    for (const point of pts) {
-      this.addHex(point)
+    for (let radius = 1; radius <= initialRadius; radius++) {
+      for (const point of this.ring(center, radius)) {
+        this.addHex(point)
+      }
     }
 
     // console.log(`got ${this.populatedHexes.length} hexagons`)
@@ -35,32 +47,16 @@ export default class HexGrid {
 
   ring (center, radius) {
     const pts = []
-    // outside rings
-    const unit = Math.sqrt(3)
-    const angle = Math.PI / 3
-    const axis = new Vector3(0, 0, 1)
-    const axisVector = new Vector3(0, -unit, 0)
-    const sideVector = new Vector3(0, unit, 0).applyAxisAngle(axis, -angle)
-    // direction (0-6)
-    // const seg = 0
-    for (let seg = 0; seg < 6; seg++) {
-      // distance from center
-      const ax = radius
-      // distance from side
-      for (let sd = 0; sd < ax; sd++) { // points on the side
-        let pos = new Vector3().copy(axisVector)
-          .multiplyScalar(ax)
-          .addScaledVector(sideVector, sd)
-          .applyAxisAngle(axis, angle * seg)
-          // offset from center
-          .add(center)
+    if (radius <= 0) {
+      return pts
+    }
 
-        // round values to 3 decimal places
-        pos.x = Math.round(pos.x * 1000) / 1000
-        pos.y = Math.round(pos.y * 1000) / 1000
-        pos.z = Math.round(pos.z * 1000) / 1000
-        pts.push(pos)
-        // pts.push(pos)
+    const { q: centerQ, r: centerR } = this.toAxial(center)
+    for (let q = -radius; q <= radius; q++) {
+      for (let r = -radius; r <= radius; r++) {
+        if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q - r)) === radius) {
+          pts.push(this.toPosition(centerQ + q, centerR + r))
+        }
       }
     }
     return pts

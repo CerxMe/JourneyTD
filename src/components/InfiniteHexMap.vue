@@ -1,11 +1,32 @@
 <script setup>
 // Vue zajišťuje životní cyklus komponenty a odkaz na canvas.
 // Three.js vykresluje 3D hexagonální mapu.
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, reactive, onMounted, onUnmounted } from 'vue'
 import * as THREE from 'three'
 import HexGrid from '../game/objects/hexGrid.js'
 
 const canvas = ref(null)
+const currentTile = ref({ q: 0, r: 0 })
+const usedEdges = reactive(new Set())
+
+const DIRECTIONS = [
+  [1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]
+]
+
+const movementOptions = computed(() => {
+  const { q, r } = currentTile.value
+
+  return DIRECTIONS.map(([dq, dr]) => {
+    const position = { q: q + dq, r: r + dr }
+    return {
+      ...position,
+      key: positionKey(position),
+      available: !usedEdges.has(edgeKey(currentTile.value, position))
+    }
+  })
+})
+
+const isStuck = computed(() => movementOptions.value.every(option => !option.available))
 
 // --- Rozměry mapy ---
 const HEX_RADIUS = 1
@@ -18,14 +39,16 @@ const ROW_STEP = HEX_RADIUS * Math.sqrt(3)
 let renderer, scene, camera
 let geometry, material, raycaster, ground
 let animationFrame, resizeObserver
-let selectionOutline
+let selectionOutline, visitOutlineMaterial, trailMaterial, routeLine
 let objectHexes = []
+let hexGrid, objectGroup
+const visitedOutlines = new Map()
+const coloredHexes = new Map()
+const route = [{ q: 0, r: 0 }]
+const TILE_COLORS = ['#6d81ff', '#be9bff', '#00bcaa', '#ff5470', '#ffd9ae', '#7fceff', '#9968e2']
 
 // --- Ovládání kamery ---
 const view = { x: 0, z: 0, dist: 46 }   // Aktuální poloha
-const target = { x: 0, z: 0, dist: 46 } // Cílová poloha (kamera se k ní plynule posouvá)
-let panningPointerId = null
-const lastPanPosition = new THREE.Vector3()
 
 // --- Správa načtených bloků mapy ---
 // Map obsahuje již vytvořené bloky; queue čeká na vytvoření dalších.
@@ -46,6 +69,30 @@ function axialToWorld (q, r) {
 function worldToAxial (x, z) {
   const q = x / COL_STEP
   return { q, r: z / ROW_STEP - q / 2 }
+}
+
+function positionKey ({ q, r }) {
+  return `${q},${r}`
+}
+
+function edgeKey (from, to) {
+  return [positionKey(from), positionKey(to)].sort().join('|')
+}
+
+function colorTile (position) {
+  const key = positionKey(position)
+  if (coloredHexes.has(key)) return
+
+  const hex = hexGrid.addHex(hexGrid.toPosition(position.q, position.r + position.q))
+  hex.mesh.geometry.dispose()
+  hex.mesh.material.dispose()
+  hex.dimensions = { width: 1, height: 0.35 }
+  hex.slopeRatio = 1
+  hex.setColor(new THREE.Color(TILE_COLORS[objectHexes.length % TILE_COLORS.length]))
+  hex.updateHexObject()
+  objectGroup.add(hex.mesh)
+  objectHexes.push(hex)
+  coloredHexes.set(key, hex)
 }
 
 // Vypočítá hranice jednoho bloku, aby šlo poznat, zda je v záběru kamery.
@@ -106,6 +153,7 @@ function createChunk (cq, cr) {
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
   mesh.computeBoundingSphere()
   mesh.userData.chunkKey = chunkKey(cq, cr)
+  mesh.userData.chunkCoordinates = { cq, cr }
 
   scene.add(mesh)
   chunks.set(mesh.userData.chunkKey, mesh)
@@ -225,61 +273,81 @@ function setRayFromPointer (event) {
   raycaster.setFromCamera(pointer, camera)
 }
 
-function pointerToGround (event) {
-  setRayFromPointer(event)
-  const position = new THREE.Vector3()
-  return raycaster.ray.intersectPlane(ground, position) ? position : null
+function addVisitedOutline (position) {
+  const key = positionKey(position)
+  if (visitedOutlines.has(key)) return
+
+  const world = axialToWorld(position.q, position.r)
+  const outline = new THREE.LineLoop(selectionOutline.geometry, visitOutlineMaterial)
+  outline.position.set(world.x, 1.48, world.z)
+  outline.renderOrder = 10
+  scene.add(outline)
+  visitedOutlines.set(key, outline)
 }
 
-function startPan (event) {
-  if (event.button !== 2) return
-
-  const position = pointerToGround(event)
-  if (!position) return
-
-  event.preventDefault()
-  panningPointerId = event.pointerId
-  lastPanPosition.copy(position)
-  canvas.value.setPointerCapture(event.pointerId)
-}
-
-function pan (event) {
-  if (event.pointerId !== panningPointerId) return
-  if ((event.buttons & 2) === 0) {
-    endPan(event)
-    return
+function updateRouteLine () {
+  if (routeLine) {
+    scene.remove(routeLine)
+    routeLine.geometry.dispose()
+    routeLine = null
   }
+  if (route.length < 2) return
 
-  const position = pointerToGround(event)
-  if (!position) return
+  const points = route.map(position => {
+    const world = axialToWorld(position.q, position.r)
+    return new THREE.Vector3(world.x, 1.44, world.z)
+  })
+  routeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), trailMaterial)
+  routeLine.renderOrder = 9
+  scene.add(routeLine)
+}
 
-  view.x += lastPanPosition.x - position.x
-  view.z += lastPanPosition.z - position.z
+function moveToPosition (position) {
+  const from = currentTile.value
+  const isNeighbor = DIRECTIONS.some(([dq, dr]) => from.q + dq === position.q && from.r + dr === position.r)
+  if (!isNeighbor) return false
+
+  const edge = edgeKey(from, position)
+  if (usedEdges.has(edge)) return false
+
+  usedEdges.add(edge)
+  currentTile.value = { q: position.q, r: position.r }
+  route.push(currentTile.value)
+  colorTile(currentTile.value)
+  addVisitedOutline(currentTile.value)
+  updateRouteLine()
+
+  const world = axialToWorld(position.q, position.r)
+  view.x = world.x
+  view.z = world.z
+  selectionOutline.position.set(world.x, 1.54, world.z)
+  selectionOutline.visible = true
   applyCamera()
-}
-
-function endPan (event) {
-  if (event.pointerId !== panningPointerId) return
-
-  const pointerId = panningPointerId
-  panningPointerId = null
-  if (canvas.value?.hasPointerCapture(pointerId)) {
-    canvas.value.releasePointerCapture(pointerId)
-  }
+  return true
 }
 
 function selectHex (event) {
   if (event.button !== 0) return
 
   setRayFromPointer(event)
-  const hit = raycaster.intersectObjects([...chunks.values()])[0]
+  scene.updateMatrixWorld(true)
+  const selectableObjects = [...chunks.values(), ...objectHexes.map(hex => hex.mesh)]
+  const hit = raycaster.intersectObjects(selectableObjects)[0]
   if (!hit) return
 
-  const matrix = new THREE.Matrix4()
-  hit.object.getMatrixAt(hit.instanceId, matrix)
-  selectionOutline.position.setFromMatrixPosition(matrix)
-  selectionOutline.position.y = 1.4
-  selectionOutline.visible = true
+  let position
+  if (hit.object.userData.chunkCoordinates) {
+    const { cq, cr } = hit.object.userData.chunkCoordinates
+    const dq = Math.floor(hit.instanceId / CHUNK_SIZE)
+    const dr = hit.instanceId % CHUNK_SIZE
+    position = { q: cq * CHUNK_SIZE + dq, r: cr * CHUNK_SIZE + dr }
+  } else {
+    const world = hit.object.getWorldPosition(new THREE.Vector3())
+    const axial = worldToAxial(world.x, world.z)
+    position = { q: Math.round(axial.q), r: Math.round(axial.r) }
+  }
+
+  moveToPosition(position)
 }
 
 // Přizpůsobí vykreslování velikosti canvasu.
@@ -332,11 +400,10 @@ onMounted(() => {
   sun.position.set(-30, 55, 20)
   scene.add(sun)
 
-  const hexGrid = new HexGrid(new THREE.Vector3(0, 0, 0))
+  hexGrid = new HexGrid(new THREE.Vector3(0, 0, 0))
   hexGrid.createMap(1)
 
-  const colors = ['#6d81ff', '#be9bff', '#00bcaa', '#ff5470', '#ffd9ae', '#7fceff', '#9968e2']
-  const objectGroup = new THREE.Group()
+  objectGroup = new THREE.Group()
   objectGroup.rotation.x = -Math.PI / 2
   objectGroup.position.y = 1.00
 
@@ -345,10 +412,12 @@ onMounted(() => {
     hex.mesh.material.dispose()
     hex.dimensions = { width: 1, height: 0.35 }
     hex.slopeRatio = 1
-    hex.setColor(new THREE.Color(colors[index % colors.length]))
+    hex.setColor(new THREE.Color(TILE_COLORS[index % TILE_COLORS.length]))
     hex.updateHexObject()
     objectGroup.add(hex.mesh)
     objectHexes.push(hex)
+    const axial = hexGrid.toAxial(hex.position)
+    coloredHexes.set(positionKey({ q: axial.q, r: axial.r - axial.q }), hex)
   })
   scene.add(objectGroup)
 
@@ -363,12 +432,17 @@ onMounted(() => {
     const angle = index * Math.PI / 3
     return new THREE.Vector3(Math.cos(angle) * HEX_RADIUS * 0.94, 0, Math.sin(angle) * HEX_RADIUS * 0.94)
   })
+  visitOutlineMaterial = new THREE.LineBasicMaterial({ color: '#43f5d0', depthTest: false })
+  trailMaterial = new THREE.LineBasicMaterial({ color: '#fff29a', depthTest: false })
   selectionOutline = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(outlinePoints),
-      new THREE.LineBasicMaterial({ color: '#ffff00' })
+      new THREE.LineBasicMaterial({ color: '#ffff00', depthTest: false })
   )
-  selectionOutline.visible = false
+  selectionOutline.position.y = 1.54
+  selectionOutline.renderOrder = 11
+  selectionOutline.visible = true
   scene.add(selectionOutline)
+  addVisitedOutline(currentTile.value)
 
   // Raycaster pomáhá promítnout rohy obrazovky na rovinu země.
   raycaster = new THREE.Raycaster()
@@ -383,20 +457,9 @@ onMounted(() => {
   updateChunks()
   tick()
 
-  // Připojíme ovládací události.
-  canvas.value.addEventListener('contextmenu', preventContextMenu)
-  canvas.value.addEventListener('pointerdown', startPan)
-  canvas.value.addEventListener('pointermove', pan)
-  canvas.value.addEventListener('pointerup', endPan)
-  canvas.value.addEventListener('pointercancel', endPan)
-  canvas.value.addEventListener('lostpointercapture', endPan)
+  // Připojíme výběr polí kliknutím.
   canvas.value.addEventListener('click', selectHex)
 })
-
-// Zabrání otevření menu po kliknutí pravým tlačítkem.
-function preventContextMenu (event) {
-  event.preventDefault()
-}
 
 // --- Úklid při odstranění komponenty ---
 // Zastavíme animaci, odpojíme události a uvolníme GPU prostředky.
@@ -404,14 +467,7 @@ onUnmounted(() => {
   if (animationFrame) cancelAnimationFrame(animationFrame)
   resizeObserver?.disconnect()
 
-  canvas.value?.removeEventListener('contextmenu', preventContextMenu)
-  canvas.value?.removeEventListener('pointerdown', startPan)
-  canvas.value?.removeEventListener('pointermove', pan)
-  canvas.value?.removeEventListener('pointerup', endPan)
-  canvas.value?.removeEventListener('pointercancel', endPan)
-  canvas.value?.removeEventListener('lostpointercapture', endPan)
   canvas.value?.removeEventListener('click', selectHex)
-  if (panningPointerId !== null) endPan({ pointerId: panningPointerId })
 
   for (const mesh of chunks.values()) {
     scene.remove(mesh)
@@ -423,20 +479,49 @@ onUnmounted(() => {
     hex.mesh.material.dispose()
   }
   objectHexes = []
+  coloredHexes.clear()
+  hexGrid = null
+  objectGroup = null
 
   geometry?.dispose()
   material?.dispose()
   selectionOutline?.geometry.dispose()
   selectionOutline?.material.dispose()
+  visitOutlineMaterial?.dispose()
+  trailMaterial?.dispose()
+  routeLine?.geometry.dispose()
+  visitedOutlines.clear()
   renderer?.dispose()
 })
 </script>
 
 <template lang="pug">
+.mapView
   canvas.infiniteHexMap(ref="canvas")
+  .movementPanel
+    .currentTile
+      | Stojíš na: q {{ currentTile.q }}, r {{ currentTile.r }}
+    .movementOptions
+      button.neighbor(
+        v-for="option of movementOptions"
+        :key="option.key"
+        :disabled="!option.available"
+        @click.stop="moveToPosition(option)"
+      )
+        span q {{ option.q }}, r {{ option.r }}
+        small(v-if="!option.available") použito
+    p(v-if="isStuck")
+      | Všechny strany z tohoto pole už byly použity. Nelze pokračovat.
 </template>
 
 <style scoped lang="stylus">
+.mapView
+  position relative
+  width 100%
+  height 100vh
+  overflow hidden
+  background #000
+
 // Canvas vyplní celý rodičovský element.
 .infiniteHexMap
   position absolute
@@ -444,9 +529,53 @@ onUnmounted(() => {
   width 100%
   height 100%
   display block
-  cursor grab
+  cursor pointer
   touch-action none
 
-  &:active
-    cursor grabbing
+.movementPanel
+  position absolute
+  top 16px
+  left 16px
+  z-index 1
+  width 220px
+  padding 12px
+  color #fff
+  background rgba(23, 18, 35, .9)
+  border 1px solid rgba(255, 255, 255, .2)
+  border-radius 8px
+  font-family sans-serif
+  font-size 13px
+
+.currentTile
+  margin-bottom 10px
+  font-weight bold
+
+.movementOptions
+  display grid
+  grid-template-columns repeat(2, 1fr)
+  gap 6px
+
+.neighbor
+  display flex
+  align-items center
+  justify-content space-between
+  min-height 34px
+  padding 5px 8px
+  color #fff
+  background #594374
+  border 0
+  border-radius 4px
+  cursor pointer
+
+  &:disabled
+    color rgba(255, 255, 255, .6)
+    background #38313f
+    cursor not-allowed
+
+  small
+    font-size 10px
+
+.movementPanel p
+  margin 10px 0 0
+  color #ffd9ae
 </style>

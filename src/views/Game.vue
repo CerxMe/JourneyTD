@@ -10,9 +10,6 @@ import ScaleSettings from '../components/ScaleSettings.vue'
 import MovementOptions from '../components/MovementOptions.vue'
 
 const gameData = useGameDataStore()
-const claimTile = () => {
-  gameData.claimTile(gameData.getSelectedObject)
-}
 </script>
 
 <template lang="pug">
@@ -24,9 +21,7 @@ const claimTile = () => {
   .foreground
     StartScreen(v-if="gameData.gameState === 'startScreen'" )
     EndScreen(v-if="gameData.gameState === 'endScreen'" )
-    .game(v-if="gameData.gameState === 'game'"
-      @click="claimTile()"
-    )
+    .game(v-if="gameData.gameState === 'game'")
       nav.menu
         .body
           ScaleSettings
@@ -61,9 +56,14 @@ const claimTile = () => {
     height 100%
     z-index 10
     flex()
+  .foreground
+    pointer-events none
+  .start-screen, .end-screen
+    pointer-events auto
   .game
     flex-direction row
     justify-content start
+    pointer-events none
 .menu
   min-height: 100vh;
   background: alpha(color1, 0.5)
@@ -72,6 +72,7 @@ const claimTile = () => {
   flex()
   flex-direction column
   justify-content end
+  pointer-events auto
   .body
     width 100%
     flex()

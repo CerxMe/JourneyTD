@@ -10,6 +10,9 @@ export default class Scene {
     this.scale = 9
     this.pointer = { x: -9999, y: -9999 } // set to -9999 to prevent registering pointer before mousemove
     this.subsription = null
+    this.routeObject = null
+    this.renderedPath = null
+    this.renderedPathLength = 0
     this.clock = new THREE.Clock()
     this.setup()
   }
@@ -108,6 +111,27 @@ export default class Scene {
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
   }
 
+  onPointerClick (event) {
+    if (this.gameData.gameState !== 'game') {
+      return false
+    }
+
+    this.onPointerMove(event)
+    this.renderGameObjects(this.gameData.getObjects)
+    this.camera.updateMatrixWorld()
+    this.scene.updateMatrixWorld(true)
+    this.raycaster.setFromCamera(this.pointer, this.camera)
+
+    const hexTiles = this.scene.children.filter(child => child.name === 'hex')
+    const intersection = this.raycaster.intersectObjects(hexTiles)[0]
+    if (!intersection) {
+      return false
+    }
+
+    const tile = this.gameData.gameObjects.find(object => toRaw(object.mesh).uuid === intersection.object.uuid)
+    return this.gameData.moveTo(tile)
+  }
+
   onWindowResize () {
     this.renderer.setSize(window.innerWidth, window.innerHeight)
     this.updateCamera()
@@ -116,6 +140,7 @@ export default class Scene {
   update () {
     // console.log('update')
     this.renderGameObjects(this.gameData.getObjects)
+    this.renderRoute()
     this.animationMixer.update(this.clock.getDelta())
     // find intersections
     let range = Math.PI * 3.33
@@ -189,6 +214,53 @@ export default class Scene {
       this.renderer.dispose()
       this.renderer = null
     }
+    if (this.routeObject) {
+      this.scene.remove(this.routeObject)
+      this.routeObject.geometry.dispose()
+      this.routeObject.material.dispose()
+      this.routeObject = null
+    }
+  }
+
+  renderRoute () {
+    const path = this.gameData.player.path
+    if (path === this.renderedPath && path.length === this.renderedPathLength) {
+      return
+    }
+
+    if (this.routeObject) {
+      this.scene.remove(this.routeObject)
+      this.routeObject.geometry.dispose()
+      this.routeObject.material.dispose()
+      this.routeObject = null
+    }
+
+    this.renderedPath = path
+    this.renderedPathLength = path.length
+    if (path.length < 2) {
+      return
+    }
+
+    const points = []
+    for (let index = 1; index < path.length; index++) {
+      const previous = path[index - 1]
+      const current = path[index]
+      points.push(previous.x, previous.y, 1.1, current.x, current.y, 1.1)
+    }
+
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3))
+    const material = new THREE.LineBasicMaterial({
+      color: 0xffe66d,
+      depthTest: false,
+      transparent: true,
+      opacity: 0.95
+    })
+    this.routeObject = new THREE.LineSegments(geometry, material)
+    this.routeObject.name = 'route'
+    this.routeObject.renderOrder = 1000
+    this.routeObject.frustumCulled = false
+    this.scene.add(this.routeObject)
   }
 
   gameLoop () {
