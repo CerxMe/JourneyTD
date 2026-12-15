@@ -30,6 +30,7 @@ export default class HexGrid {
   addHex (point) {
     const hex = new Hex(point)
     this.populatedHexes.push(hex)
+    return hex
   }
 
   ring (center, radius) {

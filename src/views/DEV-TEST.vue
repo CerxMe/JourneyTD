@@ -6,9 +6,6 @@ const counter = useCounterStore()
 
 <template lang="pug">
 .gameContainer
-  .foreground
-    | {{ counter.count }}
-    button(@click="counter.increment") Increment
   .background
     TESTCanvas
 </template>

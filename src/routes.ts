@@ -7,6 +7,10 @@ export const routes = [
     path: '/game',
     meta: { title: 'JourneyTD' },
     component: () => import('./views/Game.vue')
+  },  {
+    path: '/map',
+    meta: { title: 'Display Map' },
+    component: () => import('./views/MapDisplay.vue')
   },
   {
     path: '/dev',

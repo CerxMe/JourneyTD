@@ -219,6 +219,7 @@ export default class Scene {
 
   createScene () {
     const scene = new THREE.Scene()
+    scene.background = new THREE.Color(0x000000)
 
     // const grid = new THREE.GridHelper(2048, 1024)
     // grid.rotation.x = Math.PI / 2

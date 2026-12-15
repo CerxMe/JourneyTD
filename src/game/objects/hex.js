@@ -22,10 +22,11 @@ export default class Hex {
     this.claimed = false
     this.object = null
     // Hex's properties for the game
+    this.updateHexObject ()
   }
 
   // Returns and array of the 6 points of the hexagon in clockwise order starting from the top left corner
-  getHexCorners (radius, zplane) {
+  getHexCorners (radius, z_plane) {
     const corners = []
 
     const hex = new THREE.Shape()
@@ -42,7 +43,7 @@ export default class Hex {
     }
 
     const vertices = hex.getPoints().map(point => (
-      new THREE.Vector3(point.x, point.y, zplane)
+      new THREE.Vector3(point.x, point.y, z_plane)
     ))
 
     return vertices

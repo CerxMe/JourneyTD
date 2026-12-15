@@ -1,65 +1,102 @@
 <script setup>
-// import { useGameDataStore } from '../store/gameData'
-// import { ref, onMounted, onUnmounted } from 'vue'
-//
-// const gameData = useGameDataStore()
-
 </script>
 
 <template lang="pug">
-.gameStartScreen.hex
+.gameStartScreen
   header
-    h1 Journey TD
-    RouterLink(to="/game")
-      span.startGame
-        | Start Game
-    RouterLink(to="/dev")
-      b
-        | DEVTEST
-</template>
+    .brand
+      span.kicker Adventure Game
+      h1 Journey TD
+    nav
+      RouterLink.startGame(to="/game") Start game
+      RouterLink.startGame(to="/map") Map Display
 
+      RouterLink.devLink(to="/dev") DEVTEST
+</template>
+1
 <style lang="stylus" scoped>
 @import '../styles/variables.styl'
-@import '../styles/utils.styl'
 
-// component styles
 .gameStartScreen
-  flex()
+  position relative
   width 100%
   height 100%
+  overflow hidden
+  color color3
+
+header
+  position absolute
+  z-index 2
+  top 32px
+  left 32px
+  right 32px
+  display flex
+  align-items center
+  justify-content space-between
+  pointer-events none
+
+.brand
+  text-shadow 0 2px 18px rgba(0, 0, 0, .35)
+
+.kicker
+  display block
+  margin-bottom 4px
+  color color2
+  font-size 12px
+  letter-spacing .18em
+  text-transform uppercase
+
+h1
+  font-size clamp(32px, 5vw, 64px)
+  line-height 1
+
+nav
+  display flex
+  gap 10px
+  pointer-events auto
+
+nav a
+  color color3
+  text-decoration none
+
+.startGame,
+.devLink
+  padding 12px 16px
+  border 1px solid alpha(color5, .65)
+  border-radius 8px
+  background alpha(color1, .78)
+  backdrop-filter blur(8px)
+  font-weight 700
+
+.devLink
+  color color2
+
+.startGame:hover,
+.devLink:hover
   background color1
-  color: color3
+
+.hint
+  position absolute
+  z-index 2
+  right 32px
+  bottom 24px
+  padding 8px 11px
+  border-radius 6px
+  background rgba(38, 37, 67, .72)
+  color color5
+  font-size 12px
+  pointer-events none
+
+@media (max-width: 640px)
   header
-    flex()
-    padding 1em
-    border-radius .3em
-    border solid 1px color5
-a
-  color: color2
-  text-decoration: none
-  &:hover
-    color: #fff
-.startGame
-  font-weight: bold
-  margin: 1em
-  cursor: pointer
-
-.hex:before {
-  content: " ";
-
-  width: 0;
-  border-bottom: 30px solid color4;
-  border-left: 52px solid transparent;
-  border-right: 52px solid transparent;
-}
-
-.hex:after {
-  content: "";
-
-  width: 0;
-  border-top: 30px solid color4;
-  border-left: 52px solid transparent;
-  border-right: 52px solid transparent;
-}
+    top 16px
+    left 16px
+    right 16px
+    align-items flex-start
+  nav
+    flex-direction column
+  .hint
+    right 16px
+    bottom 16px
 
 </style>
