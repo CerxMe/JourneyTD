@@ -9,6 +9,8 @@ const canvas = ref(null)
 const currentTile = ref({ q: 0, r: 0 })
 const showRoute = ref(true)
 const showRouteArrows = ref(true)
+const monsterAwake = ref(false)
+const playerHealth = ref(100)
 const usedEdges = reactive(new Set())
 
 const DIRECTIONS = [
@@ -36,12 +38,20 @@ const CHUNK_SIZE = 8 // Počet hexů na jednu stranu bloku
 const CHUNK_CELLS = CHUNK_SIZE * CHUNK_SIZE
 const COL_STEP = HEX_RADIUS * 1.5
 const ROW_STEP = HEX_RADIUS * Math.sqrt(3)
+const ROUTE_STEP_LENGTH = Math.hypot(COL_STEP, ROW_STEP / 2)
+const MONSTER_SPEED = 1.6
+const MONSTER_CONTACT_RADIUS = 0.42
+const PLAYER_DAMAGE = 10
 
 // --- Three.js objekty ---
 let renderer, scene, camera
 let geometry, material, raycaster, ground
 let animationFrame, resizeObserver
 let selectionOutline, visitOutlineMaterial, trailMaterial, routeLine, routeArrowMaterial
+let monsterGroup, monsterPosition = { x: 0, z: 0 }
+let monsterDistance = 0
+let monsterAnimationTime = 0
+let monsterInContact = false
 let objectHexes = []
 let hexGrid, objectGroup
 let lastFrameTime = null
@@ -342,6 +352,106 @@ function setRouteArrowVisibility () {
   for (const arrow of routeArrows) arrow.visible = showRouteArrows.value
 }
 
+function createMonster () {
+  if (monsterGroup) return
+
+  monsterGroup = new THREE.Group()
+  const bodyGeometry = new THREE.SphereGeometry(0.36, 12, 8)
+  const headGeometry = new THREE.SphereGeometry(0.22, 12, 8)
+  const eyeGeometry = new THREE.SphereGeometry(0.055, 8, 6)
+  const hornGeometry = new THREE.ConeGeometry(0.09, 0.2, 6)
+  const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#762e9b', roughness: 0.65 })
+  const headMaterial = new THREE.MeshStandardMaterial({ color: '#ad45a6', roughness: 0.55 })
+  const eyeMaterial = new THREE.MeshStandardMaterial({ color: '#ff3c55', emissive: '#a90022', emissiveIntensity: 1.5 })
+
+  const body = new THREE.Mesh(bodyGeometry, bodyMaterial)
+  body.position.y = 0.36
+  body.scale.set(1, 0.9, 0.9)
+  monsterGroup.add(body)
+
+  const head = new THREE.Mesh(headGeometry, headMaterial)
+  head.position.set(0, 0.62, 0.12)
+  monsterGroup.add(head)
+
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(eyeGeometry, eyeMaterial)
+    eye.position.set(side * 0.09, 0.66, 0.3)
+    monsterGroup.add(eye)
+
+    const horn = new THREE.Mesh(hornGeometry, headMaterial)
+    horn.position.set(side * 0.14, 0.86, 0.08)
+    horn.rotation.z = side * -0.3
+    monsterGroup.add(horn)
+  }
+
+  monsterGroup.traverse(object => {
+    if (object.isMesh) object.renderOrder = 12
+  })
+  const start = axialToWorld(route[0].q, route[0].r)
+  monsterPosition = { x: start.x, z: start.z }
+  monsterGroup.position.set(start.x, 1.44, start.z)
+  monsterGroup.visible = true
+  scene.add(monsterGroup)
+  monsterAwake.value = true
+}
+
+function distanceToSegment (point, start, end) {
+  const dx = end.x - start.x
+  const dz = end.z - start.z
+  const lengthSquared = dx * dx + dz * dz
+  const projection = lengthSquared === 0
+    ? 0
+    : THREE.MathUtils.clamp(((point.x - start.x) * dx + (point.z - start.z) * dz) / lengthSquared, 0, 1)
+  return Math.hypot(point.x - start.x - dx * projection, point.z - start.z - dz * projection)
+}
+
+function updateMonsterContact (from, to, playerPosition) {
+  if (!monsterGroup) return
+
+  const playerWorld = axialToWorld(playerPosition.q, playerPosition.r)
+  const distance = distanceToSegment(playerWorld, from, to)
+  const isTouching = distance <= MONSTER_CONTACT_RADIUS
+  if (isTouching && !monsterInContact) {
+    playerHealth.value = Math.max(0, playerHealth.value - PLAYER_DAMAGE)
+  }
+
+  const endDistance = Math.hypot(playerWorld.x - to.x, playerWorld.z - to.z)
+  monsterInContact = endDistance <= MONSTER_CONTACT_RADIUS
+}
+
+function monsterPositionAt (distance) {
+  const segment = Math.min(Math.floor(distance / ROUTE_STEP_LENGTH), route.length - 2)
+  const progress = THREE.MathUtils.clamp((distance - segment * ROUTE_STEP_LENGTH) / ROUTE_STEP_LENGTH, 0, 1)
+  const from = axialToWorld(route[segment].q, route[segment].r)
+  const to = axialToWorld(route[segment + 1].q, route[segment + 1].r)
+  return {
+    x: THREE.MathUtils.lerp(from.x, to.x, progress),
+    z: THREE.MathUtils.lerp(from.z, to.z, progress),
+    direction: Math.atan2(to.x - from.x, to.z - from.z)
+  }
+}
+
+function updateMonster (deltaTime) {
+  if (!monsterGroup) return
+
+  const previous = monsterPosition
+  const maxDistance = (route.length - 1) * ROUTE_STEP_LENGTH
+  const nextDistance = Math.min(monsterDistance + MONSTER_SPEED * deltaTime, maxDistance)
+  const next = monsterPositionAt(nextDistance)
+  monsterDistance = nextDistance
+  monsterPosition = { x: next.x, z: next.z }
+  monsterAnimationTime += deltaTime
+  const moving = nextDistance > 0 && nextDistance < maxDistance
+
+  monsterGroup.position.set(next.x, 1.44 + (moving ? Math.sin(monsterAnimationTime * 9) * 0.025 : 0), next.z)
+  const turn = Math.atan2(
+      Math.sin(next.direction - monsterGroup.rotation.y),
+      Math.cos(next.direction - monsterGroup.rotation.y)
+  )
+  monsterGroup.rotation.y += turn * (1 - Math.exp(-8 * deltaTime))
+  updateMonsterContact(previous, monsterPosition, currentTile.value)
+}
+
 function moveToPosition (position) {
   const from = currentTile.value
   const isNeighbor = DIRECTIONS.some(([dq, dr]) => from.q + dq === position.q && from.r + dr === position.r)
@@ -350,9 +460,11 @@ function moveToPosition (position) {
   const edge = edgeKey(from, position)
   if (usedEdges.has(edge)) return false
 
+  if (monsterGroup) updateMonsterContact(monsterPosition, monsterPosition, from)
   usedEdges.add(edge)
   currentTile.value = { q: position.q, r: position.r }
   route.push(currentTile.value)
+  if (route.length - 1 >= 2) createMonster()
   addRouteArrow(from, currentTile.value)
   colorTile(currentTile.value)
   addVisitedOutline(currentTile.value)
@@ -363,6 +475,7 @@ function moveToPosition (position) {
   view.z = world.z
   selectionOutline.position.set(world.x, 1.54, world.z)
   selectionOutline.visible = true
+  if (monsterGroup) updateMonsterContact(monsterPosition, monsterPosition, currentTile.value)
   applyCamera()
   return true
 }
@@ -414,6 +527,7 @@ function tick (time = performance.now()) {
     const dashPeriod = trailMaterial.dashSize + trailMaterial.gapSize
     routeDashOffset.value = (routeDashOffset.value + deltaTime * 0.5) % dashPeriod
   }
+  updateMonster(deltaTime)
 
   applyCamera()
   updateChunks()
@@ -557,6 +671,20 @@ onUnmounted(() => {
   routeArrows.length = 0
   routeArrowMaterial?.dispose()
   routeLine?.geometry.dispose()
+  if (monsterGroup) {
+    const geometries = new Set()
+    const materials = new Set()
+    monsterGroup.traverse(object => {
+      if (!object.isMesh) return
+      geometries.add(object.geometry)
+      for (const monsterMaterial of Array.isArray(object.material) ? object.material : [object.material]) {
+        materials.add(monsterMaterial)
+      }
+    })
+    scene.remove(monsterGroup)
+    for (const monsterGeometry of geometries) monsterGeometry.dispose()
+    for (const monsterMaterial of materials) monsterMaterial.dispose()
+  }
   visitedOutlines.clear()
   renderer?.dispose()
 })
@@ -568,6 +696,11 @@ onUnmounted(() => {
   .movementPanel
     .currentTile
       | Stojíš na: q {{ currentTile.q }}, r {{ currentTile.r }}
+    .monsterStatus
+      .playerHealth Zdraví hráče: {{ playerHealth }}
+      .monsterMessage
+        span(v-if="monsterAwake") Příšera je na cestě.
+        span(v-else) Příšera se probudí po dvou krocích.
     .movementOptions
       button.neighbor(
         v-for="option of movementOptions"
@@ -622,6 +755,14 @@ onUnmounted(() => {
 
 .currentTile
   margin-bottom 10px
+  font-weight bold
+
+.monsterStatus
+  display grid
+  gap 4px
+  margin-bottom 10px
+
+.playerHealth
   font-weight bold
 
 .movementOptions
