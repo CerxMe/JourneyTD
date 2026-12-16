@@ -427,7 +427,7 @@ onMounted(() => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
 
   scene = new THREE.Scene()
-  scene.background = new THREE.Color(0x000000)
+  scene.background = new THREE.Color(0x0f0a0a)
 
   const scale = 10
   const browserWidth = window.innerWidth
@@ -459,7 +459,7 @@ onMounted(() => {
     hex.mesh.geometry.dispose()
     hex.mesh.material.dispose()
     hex.dimensions = { width: 1, height: 0.35 }
-    hex.slopeRatio = 1
+    hex.slopeRatio = 0.97
     hex.setColor(new THREE.Color(TILE_COLORS[index % TILE_COLORS.length]))
     hex.updateHexObject()
     objectGroup.add(hex.mesh)
@@ -470,15 +470,15 @@ onMounted(() => {
   scene.add(objectGroup)
 
   // Základní tvar hexu. Šest stran znamená válec se šesti segmenty.
-  geometry = new THREE.CylinderGeometry(HEX_RADIUS * 0.94, HEX_RADIUS * 0.94, 1, 6)
+  geometry = new THREE.CylinderGeometry(HEX_RADIUS * 0.97, HEX_RADIUS, 1, 6)
   geometry.rotateY(Math.PI / 6)
   geometry.translate(0, 0.5, 0)
 
-  material = new THREE.MeshStandardMaterial({ color: '#74569b', flatShading: true })
+  material = new THREE.MeshStandardMaterial({ color: '#0f0c0f', flatShading: true })
 
   const outlinePoints = Array.from({ length: 6 }, (_, index) => {
     const angle = index * Math.PI / 3
-    return new THREE.Vector3(Math.cos(angle) * HEX_RADIUS * 0.94, 0, Math.sin(angle) * HEX_RADIUS * 0.94)
+    return new THREE.Vector3(Math.cos(angle) * HEX_RADIUS * 0.97, 0, Math.sin(angle) * HEX_RADIUS * 0.94)
   })
   visitOutlineMaterial = new THREE.LineBasicMaterial({ color: '#43f5d0', depthTest: false })
   routeArrowMaterial = new THREE.LineBasicMaterial({ color: '#fff29a', depthTest: false })
