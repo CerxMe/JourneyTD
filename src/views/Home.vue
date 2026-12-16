@@ -8,7 +8,8 @@
       span.kicker Adventure Game
       h1 Journey TD
     nav
-      RouterLink.startGame(to="/game") Start game
+      //  The legacy game is buggy and lags.
+      //RouterLink.startGame(to="/game") Start game
       RouterLink.startGame(to="/map") Map Display
 
       RouterLink.devLink(to="/dev") DEVTEST
@@ -18,6 +19,7 @@
 @import '../styles/variables.styl'
 
 .gameStartScreen
+  background #0f0a0a
   position relative
   width 100%
   height 100%

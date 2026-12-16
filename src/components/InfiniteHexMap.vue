@@ -7,6 +7,8 @@ import HexGrid from '../game/objects/hexGrid.js'
 
 const canvas = ref(null)
 const currentTile = ref({ q: 0, r: 0 })
+const showRoute = ref(true)
+const showRouteArrows = ref(true)
 const usedEdges = reactive(new Set())
 
 const DIRECTIONS = [
@@ -39,12 +41,15 @@ const ROW_STEP = HEX_RADIUS * Math.sqrt(3)
 let renderer, scene, camera
 let geometry, material, raycaster, ground
 let animationFrame, resizeObserver
-let selectionOutline, visitOutlineMaterial, trailMaterial, routeLine
+let selectionOutline, visitOutlineMaterial, trailMaterial, routeLine, routeArrowMaterial
 let objectHexes = []
 let hexGrid, objectGroup
+let lastFrameTime = null
 const visitedOutlines = new Map()
+const routeArrows = []
 const coloredHexes = new Map()
 const route = [{ q: 0, r: 0 }]
+const routeDashOffset = { value: 0 }
 const TILE_COLORS = ['#6d81ff', '#be9bff', '#00bcaa', '#ff5470', '#ffd9ae', '#7fceff', '#9968e2']
 
 // --- Ovládání kamery ---
@@ -298,8 +303,43 @@ function updateRouteLine () {
     return new THREE.Vector3(world.x, 1.44, world.z)
   })
   routeLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), trailMaterial)
+  routeLine.computeLineDistances()
   routeLine.renderOrder = 9
+  routeLine.visible = showRoute.value
   scene.add(routeLine)
+}
+
+function setRouteVisibility () {
+  if (routeLine) routeLine.visible = showRoute.value
+}
+
+function addRouteArrow (from, to) {
+  const source = axialToWorld(from.q, from.r)
+  const destination = axialToWorld(to.q, to.r)
+  const direction = new THREE.Vector2(destination.x - source.x, destination.z - source.z).normalize()
+  const perpendicular = new THREE.Vector2(-direction.y, direction.x)
+  const midpoint = new THREE.Vector2((source.x + destination.x) / 2, (source.z + destination.z) / 2)
+  const tip = midpoint.clone().addScaledVector(direction, 0.22)
+  const shaftStart = midpoint.clone().addScaledVector(direction, -0.18)
+  const headBase = tip.clone().addScaledVector(direction, -0.12)
+  const headOffset = perpendicular.multiplyScalar(0.1)
+  const points = [
+    new THREE.Vector3(shaftStart.x, 1.52, shaftStart.y),
+    new THREE.Vector3(tip.x, 1.52, tip.y),
+    new THREE.Vector3(tip.x, 1.52, tip.y),
+    new THREE.Vector3(headBase.x + headOffset.x, 1.52, headBase.y + headOffset.y),
+    new THREE.Vector3(tip.x, 1.52, tip.y),
+    new THREE.Vector3(headBase.x - headOffset.x, 1.52, headBase.y - headOffset.y)
+  ]
+  const arrow = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points), routeArrowMaterial)
+  arrow.renderOrder = 10.5
+  arrow.visible = showRouteArrows.value
+  scene.add(arrow)
+  routeArrows.push(arrow)
+}
+
+function setRouteArrowVisibility () {
+  for (const arrow of routeArrows) arrow.visible = showRouteArrows.value
 }
 
 function moveToPosition (position) {
@@ -313,6 +353,7 @@ function moveToPosition (position) {
   usedEdges.add(edge)
   currentTile.value = { q: position.q, r: position.r }
   route.push(currentTile.value)
+  addRouteArrow(from, currentTile.value)
   colorTile(currentTile.value)
   addVisitedOutline(currentTile.value)
   updateRouteLine()
@@ -364,8 +405,15 @@ function resize () {
 }
 
 // Hlavní animační smyčka: pohyb kamery, načítání bloků a vykreslení.
-function tick () {
+function tick (time = performance.now()) {
   animationFrame = requestAnimationFrame(tick)
+
+  const deltaTime = lastFrameTime === null ? 0 : Math.min((time - lastFrameTime) / 1000, 0.1)
+  lastFrameTime = time
+  if (routeLine) {
+    const dashPeriod = trailMaterial.dashSize + trailMaterial.gapSize
+    routeDashOffset.value = (routeDashOffset.value + deltaTime * 0.5) % dashPeriod
+  }
 
   applyCamera()
   updateChunks()
@@ -433,7 +481,20 @@ onMounted(() => {
     return new THREE.Vector3(Math.cos(angle) * HEX_RADIUS * 0.94, 0, Math.sin(angle) * HEX_RADIUS * 0.94)
   })
   visitOutlineMaterial = new THREE.LineBasicMaterial({ color: '#43f5d0', depthTest: false })
-  trailMaterial = new THREE.LineBasicMaterial({ color: '#fff29a', depthTest: false })
+  routeArrowMaterial = new THREE.LineBasicMaterial({ color: '#fff29a', depthTest: false })
+  trailMaterial = new THREE.LineDashedMaterial({
+    color: '#fff29a',
+    depthTest: false,
+    dashSize: 0.12,
+    gapSize: 0.16
+  })
+  trailMaterial.onBeforeCompile = shader => {
+    shader.uniforms.routeDashOffset = routeDashOffset
+    shader.fragmentShader = shader.fragmentShader
+        .replace('uniform float totalSize;', 'uniform float totalSize;\nuniform float routeDashOffset;')
+        .replace('mod( vLineDistance, totalSize )', 'mod( vLineDistance - routeDashOffset, totalSize )')
+  }
+  trailMaterial.customProgramCacheKey = () => 'animated-route-dashes'
   selectionOutline = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(outlinePoints),
       new THREE.LineBasicMaterial({ color: '#ffff00', depthTest: false })
@@ -489,6 +550,12 @@ onUnmounted(() => {
   selectionOutline?.material.dispose()
   visitOutlineMaterial?.dispose()
   trailMaterial?.dispose()
+  for (const arrow of routeArrows) {
+    scene.remove(arrow)
+    arrow.geometry.dispose()
+  }
+  routeArrows.length = 0
+  routeArrowMaterial?.dispose()
   routeLine?.geometry.dispose()
   visitedOutlines.clear()
   renderer?.dispose()
@@ -510,6 +577,13 @@ onUnmounted(() => {
       )
         span q {{ option.q }}, r {{ option.r }}
         small(v-if="!option.available") použito
+    .displayOptions(@click.stop)
+      label.displayToggle
+        input(type="checkbox" v-model="showRoute" @change="setRouteVisibility")
+        | Trasa
+      label.displayToggle
+        input(type="checkbox" v-model="showRouteArrows" @change="setRouteArrowVisibility")
+        | Směrové šipky
     p(v-if="isStuck")
       | Všechny strany z tohoto pole už byly použity. Nelze pokračovat.
 </template>
@@ -554,6 +628,20 @@ onUnmounted(() => {
   display grid
   grid-template-columns repeat(2, 1fr)
   gap 6px
+
+.displayOptions
+  display grid
+  gap 6px
+  margin-top 10px
+
+.displayToggle
+  display flex
+  align-items center
+  gap 6px
+  cursor pointer
+
+  input
+    margin 0
 
 .neighbor
   display flex
